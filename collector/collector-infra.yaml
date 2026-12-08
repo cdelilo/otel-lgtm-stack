@@ -1,0 +1,84 @@
+receivers:
+  host_metrics:
+    collection_interval: 30s
+    root_path: /hostfs
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.utilization: {enabled: true}
+      load: {}
+      memory:
+        metrics:
+          system.memory.utilization: {enabled: true}
+      paging:
+        metrics:
+          system.paging.utilization: {enabled: true}
+      disk: {}
+      filesystem:
+        exclude_fs_types:
+          fs_types: [autofs, binfmt_misc, bpf, cgroup, cgroup2, configfs, debugfs, devpts, devtmpfs, fuse.lxcfs, fusectl, hugetlbfs, mqueue, nsfs, overlay, proc, pstore, rpc_pipefs, securityfs, squashfs, sysfs, tmpfs, tracefs]
+          match_type: strict
+        exclude_mount_points:
+          mount_points: ['.*/var/lib/docker/.*', '.*/run/.*', '.*/snap/.*', '.*/mnt/wsl.*']
+          match_type: regexp
+        metrics:
+          system.filesystem.utilization: {enabled: true}
+      network: {}
+      system: {}
+
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 30s
+    metrics:
+      container.cpu.throttling_data.periods: {enabled: true}
+      container.cpu.throttling_data.throttled_periods: {enabled: true}
+      container.cpu.throttling_data.throttled_time: {enabled: true}
+      container.memory.fails: {enabled: true}
+      container.restarts: {enabled: true}
+      container.uptime: {enabled: true}
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 100
+    spike_limit_mib: 20
+  resource/host:
+    attributes:
+      - key: host.name
+        value: ${env:HOST_NAME}
+        action: upsert
+  transform/infra_labels:
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(attributes["host.name"], resource.attributes["host.name"])
+          - set(attributes["container.name"], resource.attributes["container.name"]) where resource.attributes["container.name"] != nil
+
+exporters:
+  otlp_http/mimir:
+    metrics_endpoint: http://${env:MIMIR_ADDR}/otlp/v1/metrics
+    timeout: 10s
+    sending_queue:
+      enabled: true
+      num_consumers: 2
+      queue_size: 500
+    retry_on_failure:
+      enabled: true
+      initial_interval: 2s
+      max_interval: 30s
+      max_elapsed_time: 0s
+
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:13134
+
+service:
+  extensions: [health_check]
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    metrics:
+      receivers: [host_metrics, docker_stats]
+      processors: [memory_limiter, resource/host, transform/infra_labels]
+      exporters: [otlp_http/mimir]

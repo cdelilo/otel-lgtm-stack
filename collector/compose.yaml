@@ -1,0 +1,79 @@
+services:
+  otel:
+    profiles: [otel]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    image: observabilidade/otelcol:0.165.0
+    build:
+      context: .
+      dockerfile: collector.Dockerfile
+    command: ["--config=/etc/otel/collector.yaml"]
+    hostname: ${HOST_NAME}
+    networks: [default, otel]
+    environment:
+      MONITOR_STACK: ${MONITOR_STACK}
+      MIMIR_ADDR: ${TELEMETRY_HOST}:9009
+      LOKI_ADDR: ${TELEMETRY_HOST}:3100
+      TEMPO_ADDR: ${TELEMETRY_HOST}:3200
+      TEMPO_OTLP_URL: http://${TELEMETRY_HOST}:4320/v1/traces
+      GRAFANA_ADDR: ${GRAFANA_HOST}:3000
+      SEAWEED_ADDR: ${STORAGE_HOST}:9327
+    volumes:
+      - ./collector.yaml:/etc/otel/collector.yaml:ro
+      - collector-state:/state
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "busybox", "wget", "-qO-", "http://127.0.0.1:13133/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    ports:
+      - "127.0.0.1:13133:13133"
+
+  otel-infra:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    image: observabilidade/otelcol:0.165.0
+    build:
+      context: .
+      dockerfile: collector.Dockerfile
+    command: ["--config=/etc/otel/collector-infra.yaml"]
+    network_mode: host
+    group_add: ["${DOCKER_GID}"]
+    environment:
+      HOST_NAME: ${HOST_NAME}
+      MIMIR_ADDR: ${TELEMETRY_HOST}:9009
+    volumes:
+      - ./collector-infra.yaml:/etc/otel/collector-infra.yaml:ro
+      - /:/hostfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "busybox", "wget", "-qO-", "http://127.0.0.1:13134/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  collector-state:
+
+networks:
+  otel:
+    external: true
+    name: otel

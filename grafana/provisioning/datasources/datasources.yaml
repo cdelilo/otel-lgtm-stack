@@ -1,0 +1,74 @@
+apiVersion: 1
+
+prune: true
+
+datasources:
+  - name: Mimir
+    uid: mimir
+    type: prometheus
+    access: proxy
+    url: $MIMIR_QUERY_URL
+    isDefault: true
+    editable: false
+    jsonData:
+      prometheusType: Mimir
+      timeInterval: 15s
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: tempo
+        - name: traceID
+          datasourceUid: tempo
+
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: $TEMPO_QUERY_URL
+    editable: false
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: '-2m'
+        spanEndTimeShift: '2m'
+        tags:
+          - {key: service.name, value: service_name}
+          - {key: deployment.environment.name, value: deployment_environment_name}
+        customQuery: true
+        query: '{$${__tags}} | trace_id="$${__span.traceId}"'
+      serviceMap:
+        datasourceUid: mimir
+      tracesToMetrics:
+        datasourceUid: mimir
+        spanStartTimeShift: '-5m'
+        spanEndTimeShift: '5m'
+        tags:
+          - {key: service.name, value: service}
+        queries:
+          - name: Requisições/s da operação
+            query: 'sum(rate(traces_spanmetrics_calls_total{$$__tags, span_name="$${__span.name}"}[$$__rate_interval]))'
+          - name: Erros/s da operação
+            query: 'sum(rate(traces_spanmetrics_calls_total{$$__tags, span_name="$${__span.name}", status_code="STATUS_CODE_ERROR"}[$$__rate_interval]))'
+          - name: Latência p95 da operação
+            query: 'histogram_quantile(0.95, sum by (le) (rate(traces_spanmetrics_latency_bucket{$$__tags, span_name="$${__span.name}"}[$$__rate_interval])))'
+      traceQuery:
+        timeShiftEnabled: true
+        spanStartTimeShift: '-30m'
+        spanEndTimeShift: '30m'
+      nodeGraph:
+        enabled: true
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: $LOKI_QUERY_URL
+    editable: false
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - name: trace_id
+          matcherType: label
+          matcherRegex: '^trace_id$'
+          url: '$${__value.raw}'
+          urlDisplayLabel: Abrir trace
+          datasourceUid: tempo

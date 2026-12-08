@@ -1,0 +1,36 @@
+name: observabilidade
+
+include:
+  - storage/compose.yaml
+  - telemetry/compose.yaml
+  - grafana/compose.yaml
+  - collector/compose.yaml
+
+services:
+  mimir:
+    depends_on:
+      buckets:
+        condition: service_completed_successfully
+  tempo:
+    depends_on:
+      buckets:
+        condition: service_completed_successfully
+  loki:
+    depends_on:
+      buckets:
+        condition: service_completed_successfully
+
+  grafana:
+    environment:
+      MIMIR_QUERY_URL: http://mimir:9009/prometheus
+      TEMPO_QUERY_URL: http://tempo:3200
+      LOKI_QUERY_URL: http://loki:3100
+  otel:
+    environment:
+      MIMIR_ADDR: mimir:9009
+      LOKI_ADDR: loki:3100
+      TEMPO_ADDR: tempo:3200
+      TEMPO_OTLP_URL: http://tempo:4318/v1/traces
+  otel-infra:
+    environment:
+      MIMIR_ADDR: 127.0.0.1:9009

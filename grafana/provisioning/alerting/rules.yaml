@@ -1,0 +1,216 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: saude-stack
+    folder: observabilidade
+    interval: 30s
+    rules:
+      - uid: stack-service-down
+        title: Scrape de componente falhou ou deixou de chegar
+        condition: B
+        for: 2m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: Falha ou ausência de scrape na stack
+          description: Confira o alvo /metrics e os logs do Collector. Use a sonda externa de prontidão se Mimir ou Grafana estiver indisponível.
+          __dashboardUid__: saude-stack
+          __panelId__: "1"
+        labels:
+          equipe: observabilidade
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              datasource: {type: prometheus, uid: mimir}
+              expr: >-
+                up{job=~"mimir|tempo|loki|grafana|seaweedfs"} == bool 0
+                or absent_over_time(up{job="mimir"}[3m])
+                or absent_over_time(up{job="tempo"}[3m])
+                or absent_over_time(up{job="loki"}[3m])
+                or absent_over_time(up{job="grafana"}[3m])
+                or absent_over_time(up{job="seaweedfs"}[3m])
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator: {type: gt, params: [0.5]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last}
+                  type: query
+      - uid: collector-queue-high
+        title: Fila do Collector acima de 80%
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: Fila de exportação sustentada acima de 80%
+          description: Verifique o exporter afetado, a conectividade, a resposta do backend e o espaço do volume da fila.
+          __dashboardUid__: saude-stack
+          __panelId__: "2"
+        labels:
+          equipe: observabilidade
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              datasource: {type: prometheus, uid: mimir}
+              expr: >-
+                otelcol_exporter_queue_size / (otelcol_exporter_queue_capacity > 0)
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator: {type: gt, params: [0.8]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last}
+                  type: query
+      - uid: collector-data-loss
+        title: Collector com recusas ou falhas ao enfileirar
+        condition: B
+        for: 2m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: Ocorreram recusas ou falhas de enfileiramento
+          description: Separe recusas do receiver de falhas do exporter. Confirme retry no cliente e verifique memória, fila e disco.
+          __dashboardUid__: saude-stack
+          __panelId__: "3"
+        labels:
+          equipe: observabilidade
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              datasource: {type: prometheus, uid: mimir}
+              expr: >-
+                sum by (instance) (
+                  label_replace((increase(otelcol_receiver_refused_spans[5m]) or increase(otelcol_receiver_refused_spans_total[5m])), "stage", "otelcol_receiver_refused_spans", "instance", ".*")
+                  or label_replace((increase(otelcol_receiver_refused_metric_points[5m]) or increase(otelcol_receiver_refused_metric_points_total[5m])), "stage", "otelcol_receiver_refused_metric_points", "instance", ".*")
+                  or label_replace((increase(otelcol_receiver_refused_log_records[5m]) or increase(otelcol_receiver_refused_log_records_total[5m])), "stage", "otelcol_receiver_refused_log_records", "instance", ".*")
+                  or label_replace((increase(otelcol_exporter_enqueue_failed_spans[5m]) or increase(otelcol_exporter_enqueue_failed_spans_total[5m])), "stage", "otelcol_exporter_enqueue_failed_spans", "instance", ".*")
+                  or label_replace((increase(otelcol_exporter_enqueue_failed_metric_points[5m]) or increase(otelcol_exporter_enqueue_failed_metric_points_total[5m])), "stage", "otelcol_exporter_enqueue_failed_metric_points", "instance", ".*")
+                  or label_replace((increase(otelcol_exporter_enqueue_failed_log_records[5m]) or increase(otelcol_exporter_enqueue_failed_log_records_total[5m])), "stage", "otelcol_exporter_enqueue_failed_log_records", "instance", ".*")
+                )
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last}
+                  type: query
+      - uid: seaweed-io-errors
+        title: SeaweedFS com respostas S3 5xx recorrentes
+        condition: B
+        for: 3m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: Mais de 5% de 5xx com pelo menos 5 erros S3 em 5 min
+          description: Confira o bucket e a operação no dashboard, os logs do SeaweedFS e as falhas de persistência nos backends.
+          __dashboardUid__: saude-stack
+          __panelId__: "4"
+        labels:
+          equipe: observabilidade
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              datasource: {type: prometheus, uid: mimir}
+              expr: >-
+                (sum by (instance) (increase(SeaweedFS_s3_request_total{bucket!="",code=~"5.."}[5m])) / (sum by (instance) (increase(SeaweedFS_s3_request_total{bucket!=""}[5m])) > 0))
+                and on (instance) (sum by (instance) (increase(SeaweedFS_s3_request_total{bucket!="",code=~"5.."}[5m])) >= 5)
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator: {type: gt, params: [0.05]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last}
+                  type: query
+      - uid: host-filesystem-high
+        title: Disco dos volumes do SeaweedFS acima de 85%
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: Ocupação do filesystem de volumes acima de 85%
+          description: Compare a capacidade da VM OSS com o tamanho lógico dos buckets e confirme as políticas de retenção antes de intervir.
+          __dashboardUid__: saude-stack
+          __panelId__: "7"
+        labels:
+          equipe: observabilidade
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              datasource: {type: prometheus, uid: mimir}
+              expr: >-
+                1 - SeaweedFS_volumeServer_resource{type="avail"} / ignoring(type) (SeaweedFS_volumeServer_resource{type="all"} > 0)
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator: {type: gt, params: [0.85]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last}
+                  type: query

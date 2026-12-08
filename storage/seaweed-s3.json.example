@@ -1,0 +1,39 @@
+{
+  "identities": [
+    {
+      "name": "bootstrap",
+      "credentials": [
+        {
+          "accessKey": "bootstrap-d22b8c146195dfce",
+          "secretKey": "a8f90d65e0d1ee21740e2b87f2e1b5c1ed0b3ef5e411a8bd"
+        }
+      ],
+      "actions": [
+        "Admin"
+      ]
+    },
+    {
+      "name": "telemetry",
+      "credentials": [
+        {
+          "accessKey": "telemetry-e92de3efc2c9aabe",
+          "secretKey": "53811d5d85bcec07173d212b068df5d9c9d6e152daa8f99a"
+        }
+      ],
+      "actions": [
+        "Read:mimir",
+        "Write:mimir",
+        "List:mimir",
+        "Tagging:mimir",
+        "Read:tempo",
+        "Write:tempo",
+        "List:tempo",
+        "Tagging:tempo",
+        "Read:loki",
+        "Write:loki",
+        "List:loki",
+        "Tagging:loki"
+      ]
+    }
+  ]
+}

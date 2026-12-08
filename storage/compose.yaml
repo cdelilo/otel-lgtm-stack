@@ -1,0 +1,138 @@
+services:
+  volume-owner:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: [no-new-privileges:true]
+    network_mode: none
+    restart: "no"
+    image: chrislusf/seaweedfs:4.54
+    user: "0:0"
+    entrypoint: ["chown", "1000:1000", "/data", "/metadata", "/seaweed-s3.json"]
+    volumes:
+      - ${SEAWEED_DATA}:/data
+      - ${SEAWEED_METADATA}:/metadata
+      - ./seaweed-s3.json:/seaweed-s3.json
+
+  seaweedfs:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    image: chrislusf/seaweedfs:4.54
+    user: "1000:1000"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mkdir -p /data/filerldb2/master
+        exec weed server -ip=seaweedfs -ip.bind=0.0.0.0 -dir=/data \
+          -master.dir=/data/filerldb2/master -volume.max=0 \
+          -master.volumeSizeLimitMB=1024 -master.volumePreallocate=false \
+          -master.telemetry=false -s3 -s3.config=/run/secrets/seaweed-s3.json -s3.autoCreateBucket=false \
+          -s3.port.iceberg=0 -s3.port.lance=0 -metricsPort=9327
+    volumes:
+      - ${SEAWEED_DATA}:/data
+      - ${SEAWEED_METADATA}:/data/filerldb2
+      - ./filer.toml:/etc/seaweedfs/filer.toml:ro
+      - ./seaweed-s3.json:/run/secrets/seaweed-s3.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'test "$$(curl -sS --max-time 3 -o /dev/null -w "%{http_code}" http://127.0.0.1:8333/)" = 403'
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    ports:
+      - "${SEAWEED_BIND_IP}:8333:8333"
+      - "${SEAWEED_BIND_IP}:9327:9327"
+    depends_on:
+      volume-owner: { condition: service_completed_successfully }
+
+  buckets:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    stop_grace_period: 45s
+    image: chrislusf/seaweedfs:4.54
+    user: "1000:1000"
+    restart: "no"
+    entrypoint: ["/bin/sh", "/bootstrap-buckets.sh"]
+    environment:
+      S3_BOOTSTRAP_KEY: ${S3_BOOTSTRAP_KEY}
+      S3_BOOTSTRAP_SECRET: ${S3_BOOTSTRAP_SECRET}
+    volumes:
+      - ./bootstrap-buckets.sh:/bootstrap-buckets.sh:ro
+    depends_on:
+      seaweedfs: { condition: service_healthy }
+
+  seaweed-admin:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    image: chrislusf/seaweedfs:4.54
+    user: "1000:1000"
+    working_dir: /data
+    entrypoint: ["weed"]
+    command:
+      [
+        "admin",
+        "-master=seaweedfs:9333",
+        "-ip=0.0.0.0",
+        "-port=23646",
+        "-port.legacy=0",
+        "-dataDir=/data",
+        "-iceberg.port=0",
+        "-lance.port=0",
+      ]
+    environment:
+      WEED_ADMIN_USER: admin
+      WEED_ADMIN_PASSWORD: ${SEAWEED_ADMIN_PASSWORD}
+    volumes:
+      - seaweed-admin-state:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "-fsS",
+          "--max-time",
+          "3",
+          "-o",
+          "/dev/null",
+          "http://127.0.0.1:23646/login",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      buckets: { condition: service_completed_successfully }
+    ports:
+      - "${SEAWEED_ADMIN_BIND_IP}:23646:23646"
+
+volumes:
+  seaweed-data:
+  seaweed-metadata:
+  seaweed-admin-state:

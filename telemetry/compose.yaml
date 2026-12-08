@@ -1,0 +1,77 @@
+services:
+  mimir:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    image: grafana/mimir:3.2.6
+    user: "10001:10001"
+    working_dir: /tmp
+    command: ["-target=all", "-config.file=/etc/mimir.yaml", "-config.expand-env=true"]
+    environment:
+      S3_ENDPOINT: ${STORAGE_HOST}:8333
+      S3_ACCESS_KEY: ${S3_KEY}
+      S3_SECRET_KEY: ${S3_SECRET}
+    volumes:
+      - ./mimir.yaml:/etc/mimir.yaml:ro
+      - mimir-state:/tmp
+    ports:
+      - "${TELEMETRY_BIND_IP}:9009:9009"
+
+  tempo:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    image: grafana/tempo:3.1.1
+    command: ["-target=all", "-config.file=/etc/tempo.yaml", "-config.expand-env=true"]
+    environment:
+      S3_ENDPOINT: ${STORAGE_HOST}:8333
+      S3_ACCESS_KEY: ${S3_KEY}
+      S3_SECRET_KEY: ${S3_SECRET}
+    volumes:
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-state:/var/tempo
+    ports:
+      - "${TELEMETRY_BIND_IP}:3200:3200"
+      - "${TELEMETRY_BIND_IP}:4320:4318"
+
+  loki:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    image: grafana/loki:3.7.10
+    command: ["-target=all", "-config.file=/etc/loki.yaml", "-config.expand-env=true"]
+    environment:
+      S3_ENDPOINT: ${STORAGE_HOST}:8333
+      S3_ACCESS_KEY: ${S3_KEY}
+      S3_SECRET_KEY: ${S3_SECRET}
+    volumes:
+      - ./loki.yaml:/etc/loki.yaml:ro
+      - loki-state:/loki
+    ports:
+      - "${TELEMETRY_BIND_IP}:3100:3100"
+
+volumes:
+  mimir-state:
+  tempo-state:
+  loki-state:

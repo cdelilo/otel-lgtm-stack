@@ -1,0 +1,71 @@
+multitenancy_enabled: false
+
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+
+live_store:
+  max_block_duration: 30s
+  max_live_traces_bytes: 134217728
+  ring:
+    kvstore:
+      store: memberlist
+
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        block_retention: 2160h  # 90 dias
+
+backend_worker:
+  compaction:
+    block_retention: 2160h  # 90 dias
+    compacted_block_retention: 10m
+
+storage:
+  trace:
+    backend: s3
+    blocklist_poll: 1m
+    wal:
+      path: /var/tempo/wal
+    s3:
+      bucket: tempo
+      endpoint: "${S3_ENDPOINT}"
+      region: us-east-1
+      insecure: true
+      bucket_lookup_type: 2
+      access_key: "${S3_ACCESS_KEY}"
+      secret_key: "${S3_SECRET_KEY}"
+
+metrics_generator:
+  storage:
+    path: /var/tempo/generator
+    remote_write:
+      - url: "http://mimir:9009/api/v1/push"
+        send_exemplars: true
+
+overrides:
+  defaults:
+    ingestion:
+      rate_limit_bytes: 15000000
+      burst_size_bytes: 20000000
+      max_traces_per_user: 10000
+    global:
+      max_bytes_per_trace: 5000000
+    metrics_generator:
+      max_active_series: 10000
+      processors: [service-graphs, span-metrics]
+
+query_frontend:
+  max_outstanding_per_tenant: 256
+  search:
+    max_duration: 168h
+
+usage_report:
+  reporting_enabled: false

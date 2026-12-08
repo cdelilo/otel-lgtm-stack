@@ -1,0 +1,11 @@
+# Variáveis de ambiente (use .env.example como modelo)
+.env
+.env.*
+!.env.example
+
+# Credenciais e backups locais
+storage/seaweed-s3.json
+.backups/
+!storage/seaweed-s3.json.example
+
+.local
