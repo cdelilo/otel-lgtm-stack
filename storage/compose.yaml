@@ -108,7 +108,7 @@ services:
         "-lance.port=0",
       ]
     environment:
-      WEED_ADMIN_USER: admin
+      WEED_ADMIN_USER: ${SEAWEED_ADMIN_USER}
       WEED_ADMIN_PASSWORD: ${SEAWEED_ADMIN_PASSWORD}
     volumes:
       - seaweed-admin-state:/data

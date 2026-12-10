@@ -4,8 +4,8 @@
       "name": "bootstrap",
       "credentials": [
         {
-          "accessKey": "bootstrap-d22b8c146195dfce",
-          "secretKey": "a8f90d65e0d1ee21740e2b87f2e1b5c1ed0b3ef5e411a8bd"
+          "accessKey": "TROCAR_BOOTSTRAP_ACCESS_KEY",
+          "secretKey": "TROCAR_BOOTSTRAP_SECRET_KEY"
         }
       ],
       "actions": [
@@ -16,8 +16,8 @@
       "name": "telemetry",
       "credentials": [
         {
-          "accessKey": "telemetry-e92de3efc2c9aabe",
-          "secretKey": "53811d5d85bcec07173d212b068df5d9c9d6e152daa8f99a"
+          "accessKey": "TROCAR_TELEMETRY_ACCESS_KEY",
+          "secretKey": "TROCAR_TELEMETRY_SECRET_KEY"
         }
       ],
       "actions": [
