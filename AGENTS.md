@@ -93,7 +93,7 @@ Todo serviço segue o mesmo bloco base, que deve ser mantido em serviços novos 
 - **[RECOMENDADO]** Ao incluir métricas no scrape da stack, ampliar a regex de `keep` só com o necessário.
 - **[RECOMENDADO]** Ajustar limites (`memory_limiter`, `mem_limit`, `queue_size`, limites de ingestão dos backends) em conjunto, explicando o impacto em memória e disco.
 
-Estado atual de retenção (não alterar sem autorização): Mimir sem limite (`compactor_blocks_retention_period: 0s`), Loki sem limite (`retention_enabled: false`), Tempo 90 dias (`block_retention: 2160h`). O SeaweedFS guarda uma única cópia dos dados (sem réplica).
+Estado atual de retenção (não alterar sem autorização): 90 dias nos três backends. Mimir `compactor_blocks_retention_period: 2160h`, Loki `retention_period: 2160h` (com `retention_enabled: true` e `delete_request_store: s3` no compactor), Tempo `block_retention: 2160h`. O SeaweedFS guarda uma única cópia dos dados (sem réplica).
 
 ## 7. Segurança
 

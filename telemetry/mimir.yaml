@@ -53,7 +53,7 @@ compactor:
   data_dir: /tmp/compactor
 
 limits:
-  compactor_blocks_retention_period: 0s
+  compactor_blocks_retention_period: 2160h  # 90 dias
   out_of_order_time_window: 1h
   ingestion_rate: 15000
   ingestion_burst_size: 100000
